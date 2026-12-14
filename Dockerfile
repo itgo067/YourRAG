@@ -6,7 +6,8 @@ ARG PYTHON_IMAGE=python:3.11-slim
 FROM ${NODE_IMAGE} AS frontend-builder
 WORKDIR /app/web
 COPY web/package*.json ./
-RUN npm config set registry https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
+RUN npm config set registry ${NPM_REGISTRY}
 RUN npm ci
 COPY web/ .
 RUN mkdir -p public
@@ -18,17 +19,17 @@ FROM ${PYTHON_IMAGE}
 WORKDIR /app
 
 # Install system dependencies and Node.js
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y \
     curl \
     nodejs \
     npm \
     && rm -rf /var/lib/apt/lists/*
 
-RUN npm config set registry https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
+RUN npm config set registry ${NPM_REGISTRY}
 
-RUN pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/ \
-    && pip config set global.trusted-host mirrors.aliyun.com
+ARG PIP_INDEX=https://pypi.org/simple
+RUN pip config set global.index-url ${PIP_INDEX}
 
 # Install Python dependencies
 COPY requirements.txt .
