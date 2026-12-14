@@ -1,5 +1,8 @@
-# Build Stage
+# Global build args (must precede the first FROM to be visible in every stage)
 ARG NODE_IMAGE=node:18-alpine
+ARG PYTHON_IMAGE=python:3.11-slim
+
+# Build Stage
 FROM ${NODE_IMAGE} AS frontend-builder
 WORKDIR /app/web
 COPY web/package*.json ./
@@ -10,7 +13,6 @@ RUN mkdir -p public
 RUN npm run build
 
 # Runtime Stage
-ARG PYTHON_IMAGE=python:3.11-slim
 FROM ${PYTHON_IMAGE}
 
 WORKDIR /app
