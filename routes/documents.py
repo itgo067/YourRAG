@@ -33,6 +33,7 @@ from schemas import (
 )
 from auth import get_current_user, get_chat_user, prisma
 from document_store import DocumentStore
+from embedding_service import EmbeddingServiceError
 from file_parser import FileParser, FileParseError
 from activity_service import (
     record_document_add,
@@ -85,6 +86,8 @@ async def list_documents(
         )
     except HTTPException:
         raise
+    except EmbeddingServiceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -111,6 +114,8 @@ async def delete_documents_batch(
         return {"message": f"Successfully deleted {count} documents"}
     except HTTPException:
         raise
+    except EmbeddingServiceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -220,6 +225,8 @@ async def add_document(doc: DocumentInput, current_user=Depends(get_chat_user)):
 
         await record_document_add(prisma, current_user.id, doc_id, doc.content[:50])
         return {"id": doc_id, "message": "Document added successfully", "groupId": group_id}
+    except EmbeddingServiceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -927,6 +934,8 @@ async def upload_document(
         }
     except HTTPException:
         raise
+    except EmbeddingServiceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to process file: {str(e)}")
 
@@ -1094,6 +1103,8 @@ async def search_documents(
         return PaginatedSearchResponse(
             results=results, total=total, page=page, page_size=page_size, total_pages=total_pages
         )
+    except EmbeddingServiceError as e:
+        raise HTTPException(status_code=503, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -4,6 +4,11 @@ import time
 from typing import List
 from config_service import config_service
 
+
+class EmbeddingServiceError(RuntimeError):
+    """Raised when the configured embedding provider cannot produce vectors."""
+
+
 class EmbeddingService:
     def __init__(self):
         pass
@@ -22,10 +27,21 @@ class EmbeddingService:
 
     @property
     def headers(self):
-        return {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    @property
+    def request_timeout(self):
+        value = config_service.get_value(
+            "EMBEDDING_REQUEST_TIMEOUT",
+            str(config.EMBEDDING_REQUEST_TIMEOUT),
+        )
+        try:
+            return max(1.0, float(value))
+        except (TypeError, ValueError):
+            return config.EMBEDDING_REQUEST_TIMEOUT
 
     def get_embeddings(self, texts: List[str], max_retries: int = 3) -> List[List[float]]:
         """Get embeddings for a list of text strings using OpenAI-compatible API or Google Gemini."""
@@ -42,11 +58,18 @@ class EmbeddingService:
             "input": texts,
             "model": self.model_name
         }
+        timeout = httpx.Timeout(self.request_timeout, connect=min(5.0, self.request_timeout))
 
         for attempt in range(max_retries):
             try:
                 # Assuming config.API_URL is the full endpoint (e.g., .../v1/embeddings)
-                response = httpx.post(self.api_url, headers=self.headers, json=payload, timeout=60.0)
+                response = httpx.post(
+                    self.api_url,
+                    headers=self.headers,
+                    json=payload,
+                    timeout=timeout,
+                    trust_env=False,
+                )
                 response.raise_for_status()
                 data = response.json()
 
@@ -63,10 +86,22 @@ class EmbeddingService:
                     continue
                 print(f"HTTP error occurred: {e}")
                 print(f"Response content: {e.response.text}")
-                raise
+                raise EmbeddingServiceError(
+                    f"Embedding provider returned HTTP {e.response.status_code}: {e.response.text}"
+                ) from e
+            except httpx.TimeoutException as e:
+                raise EmbeddingServiceError(
+                    f"Embedding request timed out after {self.request_timeout:g}s. Check EMBEDDING_API_URL and network access."
+                ) from e
+            except httpx.TransportError as e:
+                raise EmbeddingServiceError(
+                    f"Cannot reach embedding service at {self.api_url}: {e}"
+                ) from e
             except Exception as e:
                 print(f"An error occurred: {e}")
-                raise
+                if isinstance(e, EmbeddingServiceError):
+                    raise
+                raise EmbeddingServiceError(f"Embedding request failed: {e}") from e
 
     def _get_google_embeddings(self, texts: List[str], max_retries: int = 3) -> List[List[float]]:
         """Get embeddings using Google Gemini API."""
@@ -79,8 +114,10 @@ class EmbeddingService:
 
         headers = {
             "Content-Type": "application/json",
-            "x-goog-api-key": self.api_key
         }
+        if self.api_key:
+            headers["x-goog-api-key"] = self.api_key
+        timeout = httpx.Timeout(self.request_timeout, connect=min(5.0, self.request_timeout))
 
         # Prepare batch request with multiple content parts
         # Google API expects {"requests": [{"content": {"parts": [{"text": "..."}]}}]}
@@ -98,7 +135,13 @@ class EmbeddingService:
 
         for attempt in range(max_retries):
             try:
-                response = httpx.post(url, headers=headers, json=payload, timeout=60.0)
+                response = httpx.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=timeout,
+                    trust_env=False,
+                )
                 response.raise_for_status()
                 data = response.json()
 
@@ -117,10 +160,22 @@ class EmbeddingService:
                     continue
                 print(f"Google HTTP error: {e}")
                 print(f"Response content: {e.response.text}")
-                raise
+                raise EmbeddingServiceError(
+                    f"Google embedding provider returned HTTP {e.response.status_code}: {e.response.text}"
+                ) from e
+            except httpx.TimeoutException as e:
+                raise EmbeddingServiceError(
+                    f"Google embedding request timed out after {self.request_timeout:g}s. Check EMBEDDING_API_URL and network access."
+                ) from e
+            except httpx.TransportError as e:
+                raise EmbeddingServiceError(
+                    f"Cannot reach Google embedding service: {e}"
+                ) from e
             except Exception as e:
                 print(f"Google Embedding error: {e}")
-                raise
+                if isinstance(e, EmbeddingServiceError):
+                    raise
+                raise EmbeddingServiceError(f"Google embedding request failed: {e}") from e
 
     def get_embedding(self, text: str) -> List[float]:
         """Get embedding for a single text string."""

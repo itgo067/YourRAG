@@ -29,10 +29,37 @@ class LLMService:
 
     @property
     def headers(self):
-        return {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json"
-        }
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    @property
+    def models_request_timeout(self):
+        value = config_service.get_value(
+            "LLM_MODELS_REQUEST_TIMEOUT",
+            str(config.LLM_MODELS_REQUEST_TIMEOUT),
+        )
+        try:
+            return max(0.5, float(value))
+        except (TypeError, ValueError):
+            return config.LLM_MODELS_REQUEST_TIMEOUT
+
+    def _default_models(self) -> List[Dict[str, Any]]:
+        return [
+            {
+                "id": self.model_name,
+                "object": "model",
+                "created": 1677610602,
+                "owned_by": "system",
+            }
+        ]
+
+    def _models_url(self) -> str:
+        return f"{self.api_url.rsplit('/chat/completions', 1)[0]}/models"
+
+    def _should_skip_upstream_models(self) -> bool:
+        return not self.api_key and self.api_url.startswith("https://api.openai.com/")
 
     def _build_rag_prompt(
         self,
@@ -94,15 +121,16 @@ Instructions for interactions without knowledge base context:
 
     async def list_models(self) -> List[Dict[str, Any]]:
         """List available models from the upstream LLM provider."""
-        try:
-            # Disable proxies for local connections
-            proxies = {"all://": None}
-            async with httpx.AsyncClient(proxies=proxies) as client:
+        if self._should_skip_upstream_models():
+            return self._default_models()
 
+        try:
+            # Ignore environment proxy settings for local/internal providers.
+            async with httpx.AsyncClient(trust_env=False) as client:
                 response = await client.get(
-                    f"{self.api_url.rsplit('/chat/completions', 1)[0]}/models",
+                    self._models_url(),
                     headers=self.headers,
-                    timeout=10.0,
+                    timeout=self.models_request_timeout,
                 )
                 response.raise_for_status()
                 data = response.json()
@@ -110,14 +138,7 @@ Instructions for interactions without knowledge base context:
         except Exception as e:
             print(f"Error fetching models: {e}")
             # Return a default list if upstream fails
-            return [
-                {
-                    "id": self.model_name,
-                    "object": "model",
-                    "created": 1677610602,
-                    "owned_by": "system",
-                }
-            ]
+            return self._default_models()
 
     def chat_completion(
         self,
@@ -139,14 +160,12 @@ Instructions for interactions without knowledge base context:
         }
 
         try:
-            # Disable proxies for local connections
-            proxies = {"all://": None}
             response = httpx.post(
                 self.api_url,
                 headers=self.headers,
                 json=payload,
                 timeout=120.0,
-                proxies=proxies
+                trust_env=False,
             )
             response.raise_for_status()
             data = response.json()
@@ -193,13 +212,11 @@ Instructions for interactions without knowledge base context:
                 "stream": True
             }
 
-            # Disable proxies for local connections to prevent "All connection attempts failed" errors
-            proxies = {"all://": None}
-
             should_retry = False
 
             try:
-                async with httpx.AsyncClient(proxies=proxies) as client:
+                # Ignore environment proxy settings for local/internal providers.
+                async with httpx.AsyncClient(trust_env=False) as client:
                     async with client.stream(
                         "POST",
                         self.api_url,

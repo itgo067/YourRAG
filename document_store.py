@@ -2,7 +2,7 @@ from typing import List, Dict, Any, Optional, Tuple
 import json
 from datetime import datetime
 from prisma import Prisma
-from embedding_service import EmbeddingService
+from embedding_service import EmbeddingService, EmbeddingServiceError
 from config_service import config_service
 import config
 
@@ -15,6 +15,87 @@ class DocumentStore:
         from auth import prisma
         self.db = prisma
         self.embedding_service = EmbeddingService()
+
+    def _format_search_results(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        formatted_results = []
+        for row in rows:
+            formatted_results.append({
+                "id": row['id'],
+                "content": row['content'],
+                "metadata": json.loads(row['metadata']) if isinstance(row['metadata'], str) else row['metadata'],
+                "distance": float(row['distance'])
+            })
+        return formatted_results
+
+    async def _keyword_search(
+        self,
+        user_id: int,
+        query: str,
+        limit: int = 10,
+        offset: int = 0,
+        group_id: Optional[int] = None
+    ) -> Tuple[List[Dict[str, Any]], int]:
+        keyword = (query or "").strip()
+        if not keyword:
+            return [], 0
+
+        pattern = f"%{keyword}%"
+
+        if group_id is not None:
+            sql = """
+                SELECT
+                    id,
+                    content,
+                    metadata,
+                    0.0 as distance
+                FROM "Document"
+                WHERE "userId" = $1
+                  AND "groupId" = $2
+                  AND (content ILIKE $3 OR metadata::text ILIKE $3)
+                ORDER BY "updatedAt" DESC, id DESC
+                LIMIT $4 OFFSET $5
+            """
+            results = await self.db.query_raw(
+                sql, int(user_id), int(group_id), pattern, int(limit), int(offset)
+            )
+
+            count_sql = """
+                SELECT COUNT(*)::int as count
+                FROM "Document"
+                WHERE "userId" = $1
+                  AND "groupId" = $2
+                  AND (content ILIKE $3 OR metadata::text ILIKE $3)
+            """
+            count_result = await self.db.query_raw(
+                count_sql, int(user_id), int(group_id), pattern
+            )
+        else:
+            sql = """
+                SELECT
+                    id,
+                    content,
+                    metadata,
+                    0.0 as distance
+                FROM "Document"
+                WHERE "userId" = $1
+                  AND (content ILIKE $2 OR metadata::text ILIKE $2)
+                ORDER BY "updatedAt" DESC, id DESC
+                LIMIT $3 OFFSET $4
+            """
+            results = await self.db.query_raw(
+                sql, int(user_id), pattern, int(limit), int(offset)
+            )
+
+            count_sql = """
+                SELECT COUNT(*)::int as count
+                FROM "Document"
+                WHERE "userId" = $1
+                  AND (content ILIKE $2 OR metadata::text ILIKE $2)
+            """
+            count_result = await self.db.query_raw(count_sql, int(user_id), pattern)
+
+        total = count_result[0]['count'] if count_result else 0
+        return self._format_search_results(results), total
 
     async def add_document(self, user_id: int, content: str, metadata: Dict[str, Any] = None, group_id: Optional[int] = None) -> int:
         """Add a document to the store. Generates embedding and saves both content and vector."""
@@ -83,9 +164,13 @@ class DocumentStore:
         Returns:
             Tuple of (results list, total count)
         """
-        query_embedding = self.embedding_service.get_embedding(query)
+        try:
+            query_embedding = self.embedding_service.get_embedding(query)
+        except EmbeddingServiceError:
+            return await self._keyword_search(user_id, query, limit, offset, group_id)
+
         if not query_embedding:
-            return [], 0
+            return await self._keyword_search(user_id, query, limit, offset, group_id)
 
         embedding_str = f"[{','.join(map(str, query_embedding))}]"
 
@@ -152,16 +237,10 @@ class DocumentStore:
         
         total = count_result[0]['count'] if count_result else 0
 
-        formatted_results = []
-        for row in results:
-            formatted_results.append({
-                "id": row['id'],
-                "content": row['content'],
-                "metadata": json.loads(row['metadata']) if isinstance(row['metadata'], str) else row['metadata'],
-                "distance": float(row['distance'])
-            })
+        if total == 0:
+            return await self._keyword_search(user_id, query, limit, offset, group_id)
 
-        return formatted_results, total
+        return self._format_search_results(results), total
 
     async def get_total_documents(self, user_id: int) -> int:
         """Get total number of documents for a user."""

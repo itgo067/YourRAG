@@ -228,15 +228,17 @@ async def record_rag_query(
 
 async def record_login(
     prisma: Prisma,
-    user_id: int
+    user_id: int,
+    provider: str = "GitHub"
 ) -> None:
     """记录登录活动"""
     service = ActivityService(prisma)
+    provider_name = provider.strip() if provider else "your account"
     await service.record_activity(
         user_id=user_id,
         activity_type=ActivityType.LOGIN,
-        title="Logged in",
-        description="Successfully authenticated via GitHub"
+        title="Signed in",
+        description=f"Signed in with {provider_name}"
     )
 
 

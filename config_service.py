@@ -175,6 +175,7 @@ class ConfigService:
             "LLM_API_URL": config.LLM_API_URL,
             "LLM_API_KEY": config.LLM_API_KEY,
             "LLM_MODEL_NAME": config.LLM_MODEL_NAME,
+            "LLM_MODELS_REQUEST_TIMEOUT": str(config.LLM_MODELS_REQUEST_TIMEOUT),
             "RAG_SYSTEM_PROMPT": config.RAG_SYSTEM_PROMPT,
             "PRIVATE_KEY": config.PRIVATE_KEY.replace("\\n", "\n") if config.PRIVATE_KEY else "",
             "PUBLIC_KEY": config.PUBLIC_KEY.replace("\\n", "\n") if config.PUBLIC_KEY else "",
