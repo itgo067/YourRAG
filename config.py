@@ -9,11 +9,13 @@ API_URL = os.environ.get("EMBEDDING_API_URL", "https://api.openai.com/v1/embeddi
 API_KEY = os.environ.get("EMBEDDING_API_KEY", "")
 MODEL_NAME = os.environ.get("EMBEDDING_MODEL_NAME", "text-embedding-3-small")
 VECTOR_DIMENSION = int(os.environ.get("EMBEDDING_VECTOR_DIMENSION", "1024"))
+EMBEDDING_REQUEST_TIMEOUT = float(os.environ.get("EMBEDDING_REQUEST_TIMEOUT", "20"))
 
 # LLM API 配置 - 用于RAG问答
 LLM_API_URL = os.environ.get("LLM_API_URL", "https://api.openai.com/v1/chat/completions")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", os.environ.get("EMBEDDING_API_KEY", ""))
 LLM_MODEL_NAME = os.environ.get("LLM_MODEL_NAME", "gpt-4o-mini")
+LLM_MODELS_REQUEST_TIMEOUT = float(os.environ.get("LLM_MODELS_REQUEST_TIMEOUT", "2"))
 
 # RAG 配置
 RAG_SYSTEM_PROMPT = os.environ.get("RAG_SYSTEM_PROMPT",
@@ -32,6 +34,13 @@ GITHUB_CLIENT_SECRET = os.environ.get("GITHUB_CLIENT_SECRET")
 # Gitee OAuth Configuration
 GITEE_CLIENT_ID = os.environ.get("GITEE_CLIENT_ID")
 GITEE_CLIENT_SECRET = os.environ.get("GITEE_CLIENT_SECRET")
+
+# Lazycat OIDC Configuration
+LAZYCAT_AUTH_OIDC_CLIENT_ID = os.environ.get("LAZYCAT_AUTH_OIDC_CLIENT_ID")
+LAZYCAT_AUTH_OIDC_CLIENT_SECRET = os.environ.get("LAZYCAT_AUTH_OIDC_CLIENT_SECRET")
+LAZYCAT_AUTH_OIDC_AUTH_URI = os.environ.get("LAZYCAT_AUTH_OIDC_AUTH_URI")
+LAZYCAT_AUTH_OIDC_TOKEN_URI = os.environ.get("LAZYCAT_AUTH_OIDC_TOKEN_URI")
+LAZYCAT_AUTH_OIDC_USERINFO_URI = os.environ.get("LAZYCAT_AUTH_OIDC_USERINFO_URI")
 
 # JWT Configuration
 PRIVATE_KEY = os.environ.get("PRIVATE_KEY")

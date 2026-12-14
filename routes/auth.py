@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter, HTTPException, Query, Depends, Response, Request
 from fastapi.responses import RedirectResponse
+from urllib.parse import urlencode
 
 from schemas import (
     UserResponse,
@@ -11,6 +12,7 @@ from schemas import (
 from auth import (
     get_github_user,
     get_gitee_user,
+    get_lazycat_oidc_user,
     create_access_token,
     get_current_user,
     prisma,
@@ -30,6 +32,29 @@ GITHUB_AUTHORIZE_URL = "https://github.com/login/oauth/authorize"
 GITEE_AUTHORIZE_URL = "https://gitee.com/oauth/authorize"
 
 
+def oidc_enabled() -> bool:
+    return bool(
+        config.LAZYCAT_AUTH_OIDC_CLIENT_ID
+        and config.LAZYCAT_AUTH_OIDC_CLIENT_SECRET
+        and config.LAZYCAT_AUTH_OIDC_AUTH_URI
+        and config.LAZYCAT_AUTH_OIDC_TOKEN_URI
+        and config.LAZYCAT_AUTH_OIDC_USERINFO_URI
+    )
+
+
+def build_external_redirect_uri(request: Request, callback_path: str) -> str:
+    forwarded_host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    forwarded_proto = request.headers.get("x-forwarded-proto", "https")
+    return f"{forwarded_proto}://{forwarded_host}{callback_path}"
+
+
+def redirect_with_frontend_error(error: str, reason: str | None = None):
+    params = {"error": error}
+    if reason:
+        params["reason"] = reason
+    return RedirectResponse(url=f"{config.FRONTEND_URL}?{urlencode(params)}", status_code=302)
+
+
 # =====================
 # Auth Routes
 # =====================
@@ -43,6 +68,8 @@ async def get_auth_providers():
         providers.append("github")
     if config.GITEE_CLIENT_ID and config.GITEE_CLIENT_SECRET:
         providers.append("gitee")
+    if oidc_enabled():
+        providers.append("oidc")
     return {"providers": providers}
 
 
@@ -108,7 +135,7 @@ async def github_callback(code: str, request: Request, response: Response):
         token = create_access_token(data={"sub": str(user.id)})
 
         # Record login activity
-        await record_login(prisma, user.id)
+        await record_login(prisma, user.id, provider="GitHub")
 
         # Set cookie and redirect to frontend
         response = RedirectResponse(url=config.FRONTEND_URL, status_code=302)
@@ -200,7 +227,7 @@ async def gitee_callback(code: str, request: Request, response: Response):
         token = create_access_token(data={"sub": str(user.id)})
 
         # Record login activity
-        await record_login(prisma, user.id)
+        await record_login(prisma, user.id, provider="Gitee")
 
         # Set cookie and redirect to frontend
         response = RedirectResponse(url=config.FRONTEND_URL, status_code=302)
@@ -228,6 +255,116 @@ async def gitee_callback(code: str, request: Request, response: Response):
         return RedirectResponse(
             url=f"{config.FRONTEND_URL}?{error_params}", status_code=302
         )
+
+
+@router.get("/auth/oidc/config")
+async def oidc_config():
+    """Get Lazycat OIDC configuration."""
+    return {
+        "enabled": oidc_enabled(),
+        "auth_uri": config.LAZYCAT_AUTH_OIDC_AUTH_URI if oidc_enabled() else None,
+        "client_id": config.LAZYCAT_AUTH_OIDC_CLIENT_ID if oidc_enabled() else None,
+    }
+
+
+@router.get("/auth/oidc")
+async def oidc_login(request: Request):
+    """Redirect to Lazycat OIDC login."""
+    if not oidc_enabled():
+        raise HTTPException(status_code=404, detail="OIDC login is not configured")
+
+    callback_url = build_external_redirect_uri(request, "/auth/oidc/callback")
+    params = urlencode(
+        {
+            "response_type": "code",
+            "client_id": config.LAZYCAT_AUTH_OIDC_CLIENT_ID,
+            "redirect_uri": callback_url,
+            "scope": "openid email profile groups",
+        }
+    )
+    return RedirectResponse(
+        url=f"{config.LAZYCAT_AUTH_OIDC_AUTH_URI}?{params}",
+        status_code=302,
+    )
+
+
+@router.get("/auth/oidc/callback")
+async def oidc_callback(request: Request, code: str = "", error: str = ""):
+    """Handle Lazycat OIDC callback."""
+    try:
+        if error:
+            return redirect_with_frontend_error("oidc_error", error)
+        if not code:
+            return redirect_with_frontend_error("oidc_error", "Missing authorization code")
+
+        callback_url = build_external_redirect_uri(request, "/auth/oidc/callback")
+        oidc_user = await get_lazycat_oidc_user(code, callback_url)
+
+        oidc_sub = str(
+            oidc_user.get("sub")
+            or oidc_user.get("preferred_username")
+            or oidc_user.get("name")
+            or ""
+        ).strip()
+        if not oidc_sub:
+            raise ValueError("Cannot identify user from OIDC userinfo")
+
+        email = str(oidc_user.get("email") or f"{oidc_sub}@lazycat.local")
+        username = str(
+            oidc_user.get("preferred_username")
+            or oidc_user.get("name")
+            or oidc_sub
+        )
+        avatar_url = oidc_user.get("picture") or oidc_user.get("avatar_url")
+
+        user = await prisma.user.find_first(where={"email": email})
+
+        if not user:
+            user_count = await prisma.user.count()
+            if user_count > 0:
+                config_service = ConfigService()
+                if config_service.is_registration_disabled():
+                    return redirect_with_frontend_error(
+                        "registration_disabled",
+                        "New user registration is currently disabled",
+                    )
+
+            role = "ADMIN" if user_count == 0 else "USER"
+            user = await prisma.user.create(
+                data={
+                    "username": username,
+                    "email": email,
+                    "avatarUrl": avatar_url,
+                    "role": role,
+                }
+            )
+
+        if user.banned:
+            return redirect_with_frontend_error(
+                "banned",
+                user.banReason or "Your account has been banned",
+            )
+
+        token = create_access_token(data={"sub": str(user.id)})
+        await record_login(prisma, user.id, provider="Lazycat")
+
+        response = RedirectResponse(url=config.FRONTEND_URL, status_code=302)
+        response.set_cookie(
+            key="token",
+            value=token,
+            httponly=True,
+            secure=False,
+            samesite="lax",
+            max_age=60 * 60 * 24 * 7,
+        )
+        return response
+    except Exception as e:
+        import traceback
+
+        error_msg = str(e) if str(e) else "OIDC login failed"
+        print(f"OIDC callback error: {error_msg}")
+        print(traceback.format_exc())
+        return redirect_with_frontend_error("oidc_error", error_msg)
 
 
 @router.get("/auth/me", response_model=UserResponse)

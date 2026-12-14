@@ -1,4 +1,6 @@
+import base64
 import os
+from urllib.parse import urlencode
 import httpx
 from datetime import datetime
 from fastapi import HTTPException, Depends, status, Request
@@ -100,6 +102,52 @@ async def get_gitee_user(code: str, redirect_uri: str):
         )
         user_response.raise_for_status()
         return user_response.json()
+
+
+async def get_lazycat_oidc_user(code: str, redirect_uri: str):
+    if not (
+        config.LAZYCAT_AUTH_OIDC_CLIENT_ID
+        and config.LAZYCAT_AUTH_OIDC_CLIENT_SECRET
+        and config.LAZYCAT_AUTH_OIDC_AUTH_URI
+        and config.LAZYCAT_AUTH_OIDC_TOKEN_URI
+        and config.LAZYCAT_AUTH_OIDC_USERINFO_URI
+    ):
+        raise HTTPException(status_code=400, detail="OIDC is not configured")
+
+    async with httpx.AsyncClient() as client:
+        token_data = urlencode(
+            {
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "client_id": config.LAZYCAT_AUTH_OIDC_CLIENT_ID,
+                "client_secret": config.LAZYCAT_AUTH_OIDC_CLIENT_SECRET,
+            }
+        )
+        credentials = base64.b64encode(
+            f"{config.LAZYCAT_AUTH_OIDC_CLIENT_ID}:{config.LAZYCAT_AUTH_OIDC_CLIENT_SECRET}".encode()
+        ).decode()
+        token_response = await client.post(
+            config.LAZYCAT_AUTH_OIDC_TOKEN_URI,
+            content=token_data,
+            headers={
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Authorization": f"Basic {credentials}",
+            },
+        )
+        token_response.raise_for_status()
+        token_payload = token_response.json()
+        access_token = token_payload.get("access_token")
+
+        if not access_token:
+            raise HTTPException(status_code=400, detail="Failed to get access token from OIDC")
+
+        userinfo_response = await client.get(
+            config.LAZYCAT_AUTH_OIDC_USERINFO_URI,
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        userinfo_response.raise_for_status()
+        return userinfo_response.json()
 
 
 async def get_current_user(

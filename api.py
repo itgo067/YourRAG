@@ -53,6 +53,11 @@ app = FastAPI(
     redoc_url=redoc_url
 )
 
+
+@app.get("/healthz")
+async def healthz():
+    return {"status": "ok"}
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
