@@ -49,6 +49,15 @@ interface Message {
   content: string;
 }
 
+async function getErrorMessage(res: Response, fallback: string) {
+  try {
+    const data = await res.json();
+    return typeof data?.detail === "string" ? data.detail : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function DemoTab() {
   const [origin, setOrigin] = useState("");
   
@@ -214,7 +223,9 @@ export default function DemoTab() {
         }),
       });
       
-      if (!res.ok) throw new Error("Failed to add document");
+      if (!res.ok) {
+        throw new Error(await getErrorMessage(res, "Failed to add document"));
+      }
       
       const data = await res.json();
       setStep1Status({ completed: true, loading: false, result: data });
@@ -259,7 +270,9 @@ export default function DemoTab() {
         },
       });
       
-      if (!res.ok) throw new Error("Search failed");
+      if (!res.ok) {
+        throw new Error(await getErrorMessage(res, "Search failed"));
+      }
       
       const data = await res.json();
       setSearchResults(data.results || []);

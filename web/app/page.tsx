@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Database, MessageSquare, Search, Plus, List, ShieldX, Github, Lock, Sparkles, BookOpen, Zap, Activity } from "lucide-react";
+import { Database, MessageSquare, Search, Plus, List, ShieldX, Github, Lock, BookOpen, Zap, Activity } from "lucide-react";
 import { TabType } from "./types";
 import AskTab from "./components/AskTab";
 import SearchTab from "./components/SearchTab";
@@ -14,6 +14,85 @@ import AdminTab from "./components/AdminTab";
 import DemoTab from "./components/DemoTab";
 import UserMenu from "./components/UserMenu";
 import { useAuth } from "./hooks/useAuth";
+
+function YourRagLogo({ className = "w-8 h-8" }: { className?: string }) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 96 96"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-label="YourRAG logo"
+      role="img"
+    >
+      <defs>
+        <linearGradient id="yr-yellow" x1="45" y1="8" x2="68" y2="66" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FFF47A" />
+          <stop offset="0.45" stopColor="#FFD640" />
+          <stop offset="1" stopColor="#F59E0B" />
+        </linearGradient>
+        <linearGradient id="yr-blue" x1="14" y1="31" x2="67" y2="55" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#6BE7FF" />
+          <stop offset="0.5" stopColor="#13A8F3" />
+          <stop offset="1" stopColor="#0974D8" />
+        </linearGradient>
+        <linearGradient id="yr-red" x1="47" y1="77" x2="83" y2="30" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FF7A1A" />
+          <stop offset="0.45" stopColor="#FF304D" />
+          <stop offset="1" stopColor="#FF7C84" />
+        </linearGradient>
+        <linearGradient id="yr-gloss" x1="18" y1="21" x2="56" y2="49" gradientUnits="userSpaceOnUse">
+          <stop stopColor="white" stopOpacity="0.65" />
+          <stop offset="1" stopColor="white" stopOpacity="0" />
+        </linearGradient>
+        <filter id="yr-shadow" x="4" y="2" width="88" height="90" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
+          <feDropShadow dx="0" dy="5" stdDeviation="4" floodColor="#0F172A" floodOpacity="0.18" />
+        </filter>
+      </defs>
+
+      <g filter="url(#yr-shadow)">
+        <path
+          d="M52 9H68C71.3137 9 74 11.6863 74 15V68H60V23H52V9Z"
+          fill="url(#yr-yellow)"
+        />
+        <path
+          d="M57 14H67C68.1046 14 69 14.8954 69 16V61"
+          stroke="white"
+          strokeOpacity="0.55"
+          strokeWidth="3"
+          strokeLinecap="round"
+        />
+        <ellipse
+          cx="36.5"
+          cy="45"
+          rx="30"
+          ry="20.5"
+          transform="rotate(-18 36.5 45)"
+          fill="url(#yr-blue)"
+        />
+        <ellipse
+          cx="31"
+          cy="38"
+          rx="17"
+          ry="9"
+          transform="rotate(-18 31 38)"
+          fill="url(#yr-gloss)"
+        />
+        <path
+          d="M47.5 75.5C59.5 72.8 76.5 61 83.5 47.4C88 38.8 83.5 30.5 76.4 29.6C70.6 28.9 67.4 33.1 65.4 39.8C61.7 52 50.8 61.4 36.3 65.2C37.8 72.7 41.9 76.8 47.5 75.5Z"
+          fill="url(#yr-red)"
+        />
+        <path
+          d="M75 35.5C80 35.8 82.1 41.1 79.1 47.8C74.9 57.1 62.7 67.1 50.3 71.3"
+          stroke="white"
+          strokeOpacity="0.35"
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+      </g>
+    </svg>
+  );
+}
 
 function HomeContent() {
   const searchParams = useSearchParams();
@@ -78,9 +157,7 @@ function HomeContent() {
       <header className="sticky top-0 z-50 glass border-b border-slate-200/50">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-900 flex items-center justify-center">
-              <BookOpen className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
-            </div>
+            <YourRagLogo className="w-8 h-8 sm:w-9 sm:h-9" />
             <span className="text-base sm:text-lg font-semibold text-slate-900 tracking-tight">YourRAG</span>
           </div>
           
@@ -188,7 +265,7 @@ function HomeContent() {
             <div className="relative hidden sm:block">
               <div className="absolute -inset-4 bg-blue-500/20 rounded-full blur-xl animate-pulse-slow"></div>
               <div className="bg-white p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xl shadow-blue-500/10 border border-slate-100 relative">
-                <Sparkles className="w-8 h-8 sm:w-12 sm:h-12 text-blue-600" />
+                <YourRagLogo className="w-16 h-16 sm:w-24 sm:h-24" />
               </div>
             </div>
             
@@ -247,6 +324,16 @@ function HomeContent() {
                   <div className="absolute inset-0 bg-gradient-to-r from-red-500 to-orange-600 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                   <span className="relative z-10 font-bold">G</span>
                   <span className="relative z-10">Sign in with Gitee</span>
+                </button>
+              )}
+              {providers.includes("oidc") && (
+                <button
+                  onClick={() => login("oidc")}
+                  className="group relative inline-flex items-center gap-3 px-6 py-3 sm:px-8 sm:py-4 bg-slate-700 text-white rounded-xl sm:rounded-2xl hover:bg-slate-600 transition-all shadow-xl hover:shadow-2xl hover:shadow-slate-700/20 font-medium text-base sm:text-lg overflow-hidden"
+                >
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-600 to-slate-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                  <Lock className="w-5 h-5 sm:w-6 sm:h-6 relative z-10" />
+                  <span className="relative z-10">Sign in with Lazycat</span>
                 </button>
               )}
             </div>

@@ -6,6 +6,7 @@ import {
   LogOut,
   User as UserIcon,
   Github,
+  Lock,
   Play,
   Code,
   Coins,
@@ -81,6 +82,16 @@ export default function UserMenu({
           >
             <span className="font-bold w-4 h-4 flex items-center justify-center">G</span>
             <span className="hidden sm:inline">Gitee</span>
+          </button>
+        )}
+        {providers.includes("oidc") && (
+          <button
+            onClick={() => onLogin("oidc")}
+            className="flex items-center gap-2 p-1.5 sm:px-4 sm:py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-600 transition-colors text-sm font-medium"
+            aria-label="Sign in with Lazycat"
+          >
+            <Lock className="w-4 h-4 sm:w-4 sm:h-4" />
+            <span className="hidden sm:inline">Lazycat</span>
           </button>
         )}
       </div>

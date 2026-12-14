@@ -19,6 +19,15 @@ import {
 import { SearchResult, PaginatedSearchResponse, DocumentGroup } from "../types";
 import { AlertModal } from "./Modal";
 
+async function getErrorMessage(res: Response, fallback: string) {
+  try {
+    const data = await res.json();
+    return typeof data?.detail === "string" ? data.detail : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export default function SearchTab() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -85,7 +94,9 @@ export default function SearchTab() {
         }
 
         const res = await fetch(url, { credentials: "include" });
-        if (!res.ok) throw new Error("Search failed");
+        if (!res.ok) {
+          throw new Error(await getErrorMessage(res, "Search failed"));
+        }
         const data: PaginatedSearchResponse = await res.json();
         setResults(data.results);
         setTotalPages(data.total_pages);
@@ -96,7 +107,7 @@ export default function SearchTab() {
         setAlertModal({
           isOpen: true,
           title: "Search Failed",
-          message: "Search failed. Make sure the backend is running.",
+          message: error instanceof Error ? error.message : "Search failed.",
           variant: "error",
         });
       } finally {

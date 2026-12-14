@@ -6,6 +6,15 @@ import { Loader2, Plus, Split, FileText, CheckCircle2, AlertCircle, Upload, Code
 import DocumentPreviewPanel from "./DocumentPreviewPanel";
 import SourceSearchModal from "./SourceSearchModal";
 
+async function getErrorMessage(res: Response, fallback: string) {
+  try {
+    const data = await res.json();
+    return typeof data?.detail === "string" ? data.detail : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 // Portal component for rendering modals outside of component hierarchy
 function Portal({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
@@ -428,7 +437,9 @@ export default function AddDocumentTab() {
           }),
         });
 
-        if (!res.ok) throw new Error(`Failed to add document ${i + 1}`);
+        if (!res.ok) {
+          throw new Error(await getErrorMessage(res, `Failed to add document ${i + 1}`));
+        }
         successCount++;
       }
 
@@ -456,7 +467,7 @@ export default function AddDocumentTab() {
       setTimeout(() => setMessage(""), 3000);
     } catch (error) {
       console.error(error);
-      setMessage("Error adding documents.");
+      setMessage(error instanceof Error ? error.message : "Error adding documents.");
     } finally {
       setIsAdding(false);
     }
