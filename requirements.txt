@@ -6,6 +6,7 @@ python-dotenv
 prisma
 python-jose[cryptography]
 redis
+requests
 pymupdf
 python-docx
 python-multipart
