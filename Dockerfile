@@ -1,5 +1,6 @@
 # Build Stage
-FROM docker.1ms.run/library/node:18-alpine AS frontend-builder
+ARG NODE_IMAGE=node:18-alpine
+FROM ${NODE_IMAGE} AS frontend-builder
 WORKDIR /app/web
 COPY web/package*.json ./
 RUN npm config set registry https://registry.npmmirror.com
@@ -9,7 +10,8 @@ RUN mkdir -p public
 RUN npm run build
 
 # Runtime Stage
-FROM docker.1ms.run/library/python:3.11-slim
+ARG PYTHON_IMAGE=python:3.11-slim
+FROM ${PYTHON_IMAGE}
 
 WORKDIR /app
 
